@@ -132,7 +132,7 @@
 
   async function connectCapacitor() {
     var ble = cap();
-    await ble.initialize({ androidNeverForLocation: true });
+    await ble.initialize({ androidNeverForLocation: false });
     log('Scanner inicializado. Buscando dispositivos...');
 
     var dev = await ble.requestDevice({ optionalServices: [SERVICE_UUID] });
