@@ -43,19 +43,24 @@
     }
   }
 
-  function bytesToBase64(bytes) {
-    var bin = '';
-    var chunk = 0x8000;
-    for (var i = 0; i < bytes.length; i += chunk) {
-      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  // El plugin nativo (@capacitor-community/bluetooth-le) intercambia los datos
+  // como texto HEXADECIMAL ("53544152..."), no base64. Mandarle base64 hace que
+  // el plugin falle con "Invalid Hexadecimal String" y la app se cierra.
+  function bytesToHex(bytes) {
+    var hex = '';
+    for (var i = 0; i < bytes.length; i++) {
+      var h = bytes[i].toString(16);
+      hex += (h.length === 1 ? '0' : '') + h;
     }
-    return btoa(bin);
+    return hex;
   }
 
-  function base64ToBytes(b64) {
-    var bin = atob(b64);
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  function hexToBytes(hex) {
+    var clean = String(hex || '').replace(/[^0-9a-fA-F]/g, '');   // acepta "53 54" o "5354"
+    var bytes = new Uint8Array(Math.floor(clean.length / 2));
+    for (var i = 0; i < bytes.length; i++) {
+      bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+    }
     return bytes;
   }
 
@@ -132,7 +137,7 @@
 
   async function connectCapacitor() {
     var ble = cap();
-    await ble.initialize({ androidNeverForLocation: false });
+    await ble.initialize({ androidNeverForLocation: false });   // pide ubicación: sin eso Android no devuelve dispositivos
     log('Scanner inicializado. Buscando dispositivos...');
 
     var dev = await ble.requestDevice({ optionalServices: [SERVICE_UUID] });
@@ -144,7 +149,7 @@
     var evName = 'notification|' + dev.deviceId + '|' + SERVICE_UUID + '|' + CHARACTERISTIC_UUID;
     await ble.addListener(evName, function (data) {
       try {
-        var bytes = base64ToBytes(data.value);
+        var bytes = hexToBytes(data.value);
         var text = new TextDecoder('utf-8').decode(bytes);
         if (state.onData) state.onData(text);
       } catch (_) {}
@@ -179,7 +184,7 @@
         deviceId: state.deviceId,
         service: SERVICE_UUID,
         characteristic: CHARACTERISTIC_UUID,
-        value: bytesToBase64(bytes)
+        value: bytesToHex(bytes)
       });
     } else {
       await state.characteristic.writeValue(bytes);
